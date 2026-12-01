@@ -31,6 +31,8 @@ function isDirectory(body: ResolveBody): body is Extract<ResolveBody, { supporte
   return body.supported === false && "name" in body;
 }
 
+const UNREACHABLE = "The server is not reachable. Try again.";
+
 async function errorMessage(response: Response): Promise<string> {
   const body: unknown = await response.json().catch(() => null);
   if (typeof body === "object" && body !== null && "message" in body && typeof body.message === "string") {
@@ -64,40 +66,50 @@ export function SignInForm() {
     if (university !== undefined) {
       params.set("university", university);
     }
-    const response = await fetch(`/api/universities/resolve?${params.toString()}`);
-    setBusy(false);
-    if (response.status === 404) {
-      setResolved({ supported: false });
+    try {
+      const response = await fetch(`/api/universities/resolve?${params.toString()}`);
+      if (response.status === 404) {
+        setResolved({ supported: false });
+        setMode("local");
+        return;
+      }
+      if (!response.ok) {
+        setNotice(await errorMessage(response));
+        return;
+      }
+      const body = (await response.json()) as ResolveBody;
+      setResolved(body);
       setMode("local");
-      return;
-    }
-    if (!response.ok) {
-      setNotice(await errorMessage(response));
-      return;
-    }
-    const body = (await response.json()) as ResolveBody;
-    setResolved(body);
-    setMode("local");
-    if (isSupported(body) && body.admissionNumber !== null) {
-      linkForm.setValue("portalUsername", body.admissionNumber);
+      if (isSupported(body) && body.admissionNumber !== null) {
+        linkForm.setValue("portalUsername", body.admissionNumber);
+      }
+    } catch {
+      setNotice(UNREACHABLE);
+    } finally {
+      setBusy(false);
     }
   }
 
   async function signIn(fields: LocalFields) {
     setBusy(true);
     setNotice(null);
-    const response = await fetch("/api/auth/sign-in/email", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: email.trim().toLowerCase(), password: fields.password }),
-    });
-    setBusy(false);
-    if (!response.ok) {
-      localForm.reset({ password: "" });
-      setNotice(await errorMessage(response));
-      return;
+    try {
+      const response = await fetch("/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password: fields.password }),
+      });
+      if (!response.ok) {
+        localForm.reset({ password: "" });
+        setNotice(await errorMessage(response));
+        return;
+      }
+      window.location.assign("/home");
+    } catch {
+      setNotice(UNREACHABLE);
+    } finally {
+      setBusy(false);
     }
-    window.location.assign("/home");
   }
 
   async function link(fields: LinkFields) {
@@ -111,26 +123,31 @@ export function SignInForm() {
     }
     setBusy(true);
     setNotice(null);
-    const response = await fetch("/api/auth/link-university", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        email: email.trim().toLowerCase(),
-        portalUsername: fields.portalUsername.trim(),
-        portalPassword: fields.portalPassword,
-        localPassword: fields.localPassword,
-        consent: true,
-      }),
-    });
-    setBusy(false);
-    if (!response.ok) {
-      linkForm.setValue("portalPassword", "");
-      linkForm.setValue("localPassword", "");
-      linkForm.setValue("confirmPassword", "");
-      setNotice(await errorMessage(response));
-      return;
+    try {
+      const response = await fetch("/api/auth/link-university", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          portalUsername: fields.portalUsername.trim(),
+          portalPassword: fields.portalPassword,
+          localPassword: fields.localPassword,
+          consent: true,
+        }),
+      });
+      if (!response.ok) {
+        linkForm.setValue("portalPassword", "");
+        linkForm.setValue("localPassword", "");
+        linkForm.setValue("confirmPassword", "");
+        setNotice(await errorMessage(response));
+        return;
+      }
+      window.location.assign("/home");
+    } catch {
+      setNotice(UNREACHABLE);
+    } finally {
+      setBusy(false);
     }
-    window.location.assign("/home");
   }
 
   return (
