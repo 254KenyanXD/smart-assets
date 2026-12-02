@@ -71,14 +71,11 @@ export default async function HomePage() {
     );
   }
 
-  if (membership?.role === "school_admin") {
-    redirect("/school/staff");
+  if (membership?.role === "school_admin" || membership?.role === "dept_head") {
+    redirect("/school");
   }
   if (membership?.role === "attendant") {
     redirect("/desk");
-  }
-  if (membership?.role === "dept_head") {
-    redirect("/school/inventory");
   }
 
   return (

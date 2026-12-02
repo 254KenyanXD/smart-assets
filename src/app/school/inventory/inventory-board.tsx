@@ -81,6 +81,7 @@ export function InventoryBoard(props: InventoryBoardProps) {
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const needle = query.trim().toLowerCase();
   const visible =
     needle.length === 0
@@ -94,6 +95,10 @@ export function InventoryBoard(props: InventoryBoardProps) {
             row.locationName.toLowerCase().includes(needle)
           );
         });
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const first = (currentPage - 1) * PAGE_SIZE;
+  const pageRows = visible.slice(first, first + PAGE_SIZE);
   const onLoan = props.rows.filter((row) => row.state === "in_custody").length;
 
   return (
@@ -136,7 +141,10 @@ export function InventoryBoard(props: InventoryBoardProps) {
               aria-label="Search assets, tags, students"
               placeholder="Search assets, tags, students"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPage(1);
+              }}
               className="h-[38px] w-full min-w-0 rounded-[10px] border border-line bg-alt px-3 text-[12px] text-ink outline-none placeholder:text-ink3 focus:border-accent md:w-[260px]"
             />
             <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full bg-accsoft text-[10px] font-semibold text-accent">
@@ -151,22 +159,6 @@ export function InventoryBoard(props: InventoryBoardProps) {
               {props.rows.length} tagged, {onLoan} on loan
             </p>
           </div>
-          {props.canWrite ? (
-            <LocationForm
-              departments={props.departments}
-              onDone={(next) => {
-                setMessage(next);
-              }}
-            />
-          ) : null}
-          {props.canWrite ? (
-            <RegisterForm
-              locations={props.locations}
-              onDone={(next) => {
-                setMessage(next);
-              }}
-            />
-          ) : null}
           {message !== null ? <p className="text-sm text-ink2">{message}</p> : null}
           <section className="min-w-0 rounded-[18px] border border-line bg-surface p-[18px]">
             <h2 className="font-display text-[15px] font-semibold text-ink">Assets</h2>
@@ -197,7 +189,7 @@ export function InventoryBoard(props: InventoryBoardProps) {
                     </th>
                     {props.canWrite ? (
                       <th scope="col" className="py-2.5 text-[10px] font-semibold text-ink3">
-                        Record
+                        Actions
                       </th>
                     ) : null}
                   </tr>
@@ -216,7 +208,7 @@ export function InventoryBoard(props: InventoryBoardProps) {
                       </td>
                     </tr>
                   ) : (
-                    visible.map((row) => (
+                    pageRows.map((row) => (
                       <Fragment key={row.id}>
                         <tr className="border-b border-line last:border-b-0">
                           <td className="py-3 pr-3 text-[12px] font-medium text-ink">{row.title}</td>
@@ -228,25 +220,41 @@ export function InventoryBoard(props: InventoryBoardProps) {
                           <td className="py-3 pr-3 font-mono text-[11px] text-ink3">{row.movedOn}</td>
                           {props.canWrite ? (
                             <td className="py-3">
-                              <div className="flex flex-col items-start gap-2">
-                                <MoveButtons
-                                  assetId={row.id}
-                                  state={row.state}
-                                  onDone={(next) => {
-                                    setMessage(next);
-                                  }}
-                                />
-                                <Button
-                                  type="button"
-                                  variant="quiet"
-                                  className="h-9 px-3"
-                                  onClick={() => {
-                                    setEditingId(editingId === row.id ? null : row.id);
-                                  }}
+                              <details className="relative">
+                                <summary
+                                  aria-label={`Actions for ${row.tag}`}
+                                  className="flex h-9 w-[108px] cursor-pointer list-none items-center justify-between rounded-xl border border-line bg-surface px-3 text-[12px] font-medium text-ink"
                                 >
-                                  {editingId === row.id ? "Close edit" : "Edit"}
-                                </Button>
-                              </div>
+                                  Actions
+                                  <svg viewBox="0 0 14 14" className="h-3 w-3" aria-hidden="true">
+                                    <path
+                                      d="M3.5 5.5 7 9l3.5-3.5"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="1.4"
+                                      strokeLinecap="round"
+                                    />
+                                  </svg>
+                                </summary>
+                                <div className="absolute right-0 z-20 mt-1 flex w-52 flex-col gap-1 rounded-xl border border-line bg-surface p-1">
+                                  <button
+                                    type="button"
+                                    className={menuItemClass}
+                                    onClick={() => {
+                                      setEditingId(editingId === row.id ? null : row.id);
+                                    }}
+                                  >
+                                    {editingId === row.id ? "Close edit" : "Edit"}
+                                  </button>
+                                  <MoveMenuItems
+                                    assetId={row.id}
+                                    state={row.state}
+                                    onDone={(next) => {
+                                      setMessage(next);
+                                    }}
+                                  />
+                                </div>
+                              </details>
                             </td>
                           ) : null}
                         </tr>
@@ -272,7 +280,59 @@ export function InventoryBoard(props: InventoryBoardProps) {
                 </tbody>
               </table>
             </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[12px] text-ink3">
+              <p>
+                {visible.length === 0
+                  ? "No assets to show."
+                  : `Showing ${first + 1}-${Math.min(first + PAGE_SIZE, visible.length)} of ${visible.length}`}
+              </p>
+              {pageCount > 1 ? (
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    className="h-9 px-3"
+                    disabled={currentPage === 1}
+                    onClick={() => setPage(currentPage - 1)}
+                  >
+                    Previous
+                  </Button>
+                  <span>
+                    Page {currentPage} of {pageCount}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    className="h-9 px-3"
+                    disabled={currentPage === pageCount}
+                    onClick={() => setPage(currentPage + 1)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           </section>
+          {props.canWrite ? (
+            <section className="flex flex-col gap-4 rounded-[18px] border border-line bg-surface p-[18px]">
+              <div className="flex flex-col gap-[2px]">
+                <h2 className="font-display text-[15px] font-semibold text-ink">Create asset</h2>
+                <p className="text-[12px] text-ink2">Add a location first if the asset needs one.</p>
+              </div>
+              <LocationForm
+                departments={props.departments}
+                onDone={(next) => {
+                  setMessage(next);
+                }}
+              />
+              <RegisterForm
+                locations={props.locations}
+                onDone={(next) => {
+                  setMessage(next);
+                }}
+              />
+            </section>
+          ) : null}
         </main>
       </div>
     </div>
@@ -293,8 +353,8 @@ function LocationForm(props: {
     }
   }
   return (
-    <form onSubmit={submit} className="grid gap-3 rounded-[18px] border border-line bg-surface p-[18px] md:grid-cols-3">
-      <h2 className="font-display text-[15px] font-semibold text-ink md:col-span-3">Add a location</h2>
+    <form onSubmit={submit} className="grid gap-3 rounded-xl bg-alt p-[16px] md:grid-cols-3">
+      <h2 className="font-display text-[13.5px] font-semibold text-ink md:col-span-3">Add location</h2>
       <label className="flex flex-col gap-1 text-[11px] text-ink3">
         Name
         <Input name="name" required maxLength={80} />
@@ -347,7 +407,8 @@ function RegisterForm(props: {
     }
   }
   return (
-    <form onSubmit={submit} className="grid gap-3 rounded-[18px] border border-line bg-surface p-[18px] md:grid-cols-3">
+    <form onSubmit={submit} className="grid gap-3 rounded-xl bg-alt p-[16px] md:grid-cols-3">
+      <h2 className="font-display text-[13.5px] font-semibold text-ink md:col-span-3">Register asset</h2>
       <label className="flex flex-col gap-1 text-[11px] text-ink3">
         Title
         <Input name="title" required maxLength={120} />
@@ -494,7 +555,12 @@ function locationLabel(location: InventoryLocationChoice): string {
   return `${location.name} (${kind}, ${location.departmentName})`;
 }
 
-function MoveButtons(props: {
+const PAGE_SIZE = 8;
+
+const menuItemClass =
+  "w-full rounded-lg px-2 py-1.5 text-left text-[12px] text-ink transition-colors hover:bg-alt";
+
+function MoveMenuItems(props: {
   readonly assetId: string;
   readonly state: AssetState | null;
   readonly onDone: (message: string | null) => void;
@@ -504,7 +570,7 @@ function MoveButtons(props: {
     return null;
   }
   return (
-    <div className="flex flex-wrap gap-2">
+    <>
       {targets.map((target) => (
         <form
           key={target.to}
@@ -515,12 +581,12 @@ function MoveButtons(props: {
         >
           <input type="hidden" name="assetId" value={props.assetId} />
           <input type="hidden" name="to" value={target.to} />
-          <Button type="submit" variant="quiet" className="h-9 px-3">
+          <button type="submit" className={menuItemClass}>
             {target.label}
-          </Button>
+          </button>
         </form>
       ))}
-    </div>
+    </>
   );
 }
 
