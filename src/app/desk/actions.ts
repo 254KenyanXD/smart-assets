@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 
 import * as schema from "@/db/schema";
 import { findBorrower } from "@/lib/asset-store";
+import { isAdmissionNumber } from "@/lib/scan/route";
 import { auth, orm, runtime } from "@/lib/auth-server";
 import { Service as Custody, type Actor } from "@/services/custody";
 
@@ -131,6 +132,10 @@ export async function checkoutAsset(formData: FormData): Promise<DeskResult> {
   if (dueText.length > 0 && dueAt === null) {
     return { message: "The due date is not a date.", ...emptyFound };
   }
+  const tagField = text(formData, "tag").trim();
+  if (isAdmissionNumber(tagField)) {
+    return { message: "That is a student admission number, not an asset tag.", ...emptyFound };
+  }
   const studentField = text(formData, "student");
   const key = studentField.trim().length === 0 ? text(formData, "email") : studentField;
   const student = findBorrower(orm, who.universityId, key);
@@ -143,7 +148,7 @@ export async function checkoutAsset(formData: FormData): Promise<DeskResult> {
         const custody = yield* Custody;
         return yield* custody.checkout({
           actor: who,
-          tag: text(formData, "tag"),
+          tag: tagField,
           borrowerUserId: student.userId,
           dueAt,
         });

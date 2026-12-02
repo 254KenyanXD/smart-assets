@@ -717,6 +717,30 @@ describe("custody", () => {
     expect(ormOf(database).select().from(schema.custody).all()).toEqual([]);
   });
 
+  test("refuses a checkout whose tag is a student admission number and writes nothing", async () => {
+    const database = memoryDatabase();
+    plantPeople(database);
+    await register(database, { tag: "TAG-REAL" });
+    const refused = await run(
+      database,
+      Effect.result(
+        Effect.gen(function* () {
+          const custody = yield* Custody;
+          return yield* custody.checkout({
+            actor: actor("user_attendant", daystar),
+            tag: "23-0001",
+            borrowerUserId: "user_student",
+            dueAt: null,
+          });
+        }),
+      ),
+    );
+    expect(refused._tag).toBe("Failure");
+    expect(ormOf(database).select().from(schema.custody).all()).toEqual([]);
+    const real = ormOf(database).select().from(schema.assets).where(eq(schema.assets.tag, "TAG-REAL")).get();
+    expect(real?.state).toBe("procured");
+  });
+
   test("a school administrator can correct an asset without changing its state or condition", async () => {
     const database = memoryDatabase();
     plantPeople(database);

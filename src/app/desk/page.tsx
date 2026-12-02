@@ -1,11 +1,10 @@
 import { labelStaffRole } from "@/domain/staff-invite";
-import { listAssets, listOpenCustody } from "@/lib/asset-store";
+import { listOpenCustody } from "@/lib/asset-store";
 import { loadSchoolMetrics } from "@/lib/metrics-store";
 import { orm } from "@/lib/auth-server";
-import { listFoundReports } from "@/lib/found-store";
 
 import { requireUniversityRole } from "../school/guard";
-import { DeskBoard, type DeskAsset, type DeskLoan } from "./desk-board";
+import { DeskBoard, type DeskLoan } from "./desk-board";
 
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 const months = [
@@ -26,14 +25,6 @@ const months = [
 export default async function DeskPage() {
   const access = await requireUniversityRole(["attendant"]);
   const now = new Date();
-  const assets: readonly DeskAsset[] = listAssets(orm, access.organizationId, now).map((row) => ({
-    title: row.title,
-    tag: row.tag,
-    stateLabel: row.stateLabel,
-    locationName: row.locationName.length === 0 ? "No location" : row.locationName,
-    conditionLabel: row.conditionLabel.length === 0 ? "None yet" : row.conditionLabel,
-  }));
-  const found = listFoundReports(orm, access.organizationId);
   const metrics = loadSchoolMetrics(orm, access.organizationId, now);
   const loans: readonly DeskLoan[] = listOpenCustody(orm, access.organizationId).map((loan) => ({
     assetId: loan.assetId,
@@ -52,9 +43,7 @@ export default async function DeskPage() {
       userInitials={initials(access.userName)}
       userRoleLabel={labelStaffRole("attendant")}
       subtitle={`${weekday} ${now.getUTCDate()} ${month} - ${access.userName} at the desk`}
-      assets={assets}
       loans={loans}
-      found={found}
       strip={{
         outNow: metrics.custody.open,
         dueToday: metrics.custody.dueToday,

@@ -5,25 +5,10 @@ import { useState } from "react";
 import { SchoolRail } from "@/components/school-rail";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-
-import type { FoundReportRow } from "@/lib/found-store";
 import { routeScan, type ScanPhase } from "@/lib/scan/route";
 
-import { checkInAsset, checkoutAsset, previewBorrower, reportFound, type BorrowerPreview } from "./actions";
-import { FoundQueue } from "./found-queue";
+import { checkInAsset, checkoutAsset, previewBorrower, type BorrowerPreview } from "./actions";
 import { ScanPanel } from "./scan-panel";
-
-export interface DeskAsset {
-  readonly title: string;
-
-  readonly tag: string;
-
-  readonly stateLabel: string;
-
-  readonly locationName: string;
-
-  readonly conditionLabel: string;
-}
 
 export interface DeskLoan {
   readonly assetId: string;
@@ -50,11 +35,7 @@ export interface DeskBoardProps {
 
   readonly subtitle: string;
 
-  readonly assets: readonly DeskAsset[];
-
   readonly loans: readonly DeskLoan[];
-
-  readonly found: readonly FoundReportRow[];
 
   readonly strip: {
     readonly outNow: number;
@@ -68,25 +49,12 @@ export interface DeskBoardProps {
 export function DeskBoard(props: DeskBoardProps) {
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState<string | null>(null);
-  const [foundTitle, setFoundTitle] = useState<string | null>(null);
-  const [foundLocation, setFoundLocation] = useState<string | null>(null);
   const [tag, setTag] = useState("");
   const [student, setStudent] = useState("");
   const [phase, setPhase] = useState<ScanPhase>("asset");
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<BorrowerPreview | null>(null);
   const needle = query.trim().toLowerCase();
-  const visibleAssets =
-    needle.length === 0
-      ? props.assets
-      : props.assets.filter((asset) => {
-          return (
-            asset.title.toLowerCase().includes(needle) ||
-            asset.tag.toLowerCase().includes(needle) ||
-            asset.stateLabel.toLowerCase().includes(needle) ||
-            asset.locationName.toLowerCase().includes(needle) ||
-            asset.conditionLabel.toLowerCase().includes(needle)
-          );
-        });
   const visible =
     needle.length === 0
       ? props.loans
@@ -98,18 +66,6 @@ export function DeskBoard(props: DeskBoardProps) {
             loan.borrowerName.toLowerCase().includes(needle)
           );
         });
-  const visibleFound =
-    needle.length === 0
-      ? props.found
-      : props.found.filter((row) => {
-          return (
-            row.assetTitle.toLowerCase().includes(needle) ||
-            row.assetTag.toLowerCase().includes(needle) ||
-            (row.locationName ?? "").toLowerCase().includes(needle) ||
-            (row.note ?? "").toLowerCase().includes(needle)
-          );
-        });
-  const foundEmpty = props.found.length === 0 ? "No found tags." : "No found tags match that search.";
 
   async function showBorrower(key: string): Promise<void> {
     const typed = key.trim();
@@ -122,11 +78,15 @@ export function DeskBoard(props: DeskBoardProps) {
 
   function handleHit(text: string): void {
     const route = routeScan(phase, text, props.loans);
+    if (route.kind === "rejected") {
+      setScanNotice(route.message);
+      return;
+    }
+    setScanNotice(null);
     if (route.kind === "student") {
-      const payload = text.trim();
-      setStudent(payload);
+      setStudent(route.value);
       setPhase("asset");
-      void showBorrower(payload);
+      void showBorrower(route.value);
       return;
     }
     if (route.kind === "loan") {
@@ -135,7 +95,7 @@ export function DeskBoard(props: DeskBoardProps) {
       if (loan !== undefined) focusCondition(loan.assetTag);
       return;
     }
-    setTag(text.trim());
+    setTag(route.value);
     setPhase("student");
   }
 
@@ -148,7 +108,7 @@ export function DeskBoard(props: DeskBoardProps) {
         userRoleLabel={props.userRoleLabel}
         ariaLabel="Desk"
         current="Desk"
-        hrefs={{ Desk: "/desk" }}
+        hrefs={{ Desk: "/desk", Inventory: "/desk/inventory", "Found tags": "/desk/found" }}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex flex-col gap-3 border-b border-line bg-surface px-5 py-3 md:flex-row md:items-center md:justify-between md:px-7">
@@ -166,8 +126,8 @@ export function DeskBoard(props: DeskBoardProps) {
           <div className="flex flex-wrap items-center gap-[10px]">
             <input
               type="search"
-              aria-label="Search assets, tags, students"
-              placeholder="Search assets, tags, students"
+              aria-label="Search open loans"
+              placeholder="Search open loans"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className="h-[38px] w-full min-w-0 rounded-[10px] border border-line bg-alt px-3 text-[12px] text-ink outline-none placeholder:text-ink3 focus:border-accent md:w-[260px]"
@@ -207,86 +167,11 @@ export function DeskBoard(props: DeskBoardProps) {
               </div>
             ))}
           </section>
-          <section className="flex flex-col gap-3 rounded-[18px] border border-line bg-surface p-[18px] md:flex-row md:items-center md:justify-between">
-            <div>
-              <h2 className="font-display text-[15px] font-semibold text-ink">Day report</h2>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <a
-                href="/reports/custody?format=csv"
-                className="inline-flex h-[38px] items-center justify-center rounded-xl border border-line bg-surface px-3 text-[13.5px] font-semibold text-ink"
-              >
-                Export CSV
-              </a>
-              <a
-                href="/reports/custody?format=pdf"
-                className="inline-flex h-[38px] items-center justify-center rounded-xl bg-accent-fill px-3 text-[13.5px] font-semibold text-white"
-              >
-                Export PDF
-              </a>
-            </div>
-          </section>
           {message !== null ? <p className="text-sm text-ink2">{message}</p> : null}
-          <section className="min-w-0 rounded-[18px] border border-line bg-surface p-[18px]">
-            <h2 className="font-display text-[15px] font-semibold text-ink">Assets</h2>
-            <p className="mt-1 text-[12px] text-ink2">
-              Only Available assets can go out.
-            </p>
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[680px] border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-line">
-                    <th scope="col" className="py-2.5 pr-3 text-[10px] font-semibold text-ink3">
-                      Asset
-                    </th>
-                    <th scope="col" className="py-2.5 pr-3 text-[10px] font-semibold text-ink3">
-                      Tag
-                    </th>
-                    <th scope="col" className="py-2.5 pr-3 text-[10px] font-semibold text-ink3">
-                      Status
-                    </th>
-                    <th scope="col" className="py-2.5 pr-3 text-[10px] font-semibold text-ink3">
-                      Location
-                    </th>
-                    <th scope="col" className="py-2.5 text-[10px] font-semibold text-ink3">
-                      Condition
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {props.assets.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-6 text-sm text-ink2">
-                        No assets yet.
-                      </td>
-                    </tr>
-                  ) : visibleAssets.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-6 text-sm text-ink2">
-                        No assets match that search.
-                      </td>
-                    </tr>
-                  ) : (
-                    visibleAssets.map((asset) => (
-                      <tr key={asset.tag} className="border-b border-line last:border-b-0">
-                        <td className="py-3 pr-3 text-[12px] font-medium text-ink">{asset.title}</td>
-                        <td className="py-3 pr-3 font-mono text-[11px] text-ink3">{asset.tag}</td>
-                        <td className="py-3 pr-3 text-[12px] text-ink">{asset.stateLabel}</td>
-                        <td className="py-3 pr-3 text-[12px] text-ink2">{asset.locationName}</td>
-                        <td className="py-3 text-[12px] text-ink2">{asset.conditionLabel}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
           <form
             className="grid gap-3 rounded-[18px] border border-line bg-surface p-[18px] md:grid-cols-2"
             action={async (formData) => {
               const result = await checkoutAsset(formData);
-              setFoundTitle(null);
-              setFoundLocation(null);
               setMessage(result.message);
               if (result.message === null) {
                 setTag("");
@@ -323,6 +208,9 @@ export function DeskBoard(props: DeskBoardProps) {
             </label>
             {preview !== null ? <BorrowerCard preview={preview} /> : null}
             <ScanPanel label={phase === "student" ? "Scan student badge" : "Scan tag"} onHit={handleHit} />
+            {scanNotice !== null ? (
+              <p className="rounded-xl bg-amberbg px-3 py-2 text-sm text-amber md:col-span-2">{scanNotice}</p>
+            ) : null}
             <label className="flex flex-col gap-1 text-[11px] text-ink3">
               Due date
               <Input name="due" type="date" />
@@ -386,8 +274,6 @@ export function DeskBoard(props: DeskBoardProps) {
                             className="flex flex-wrap items-center gap-2"
                             action={async (formData) => {
                               const result = await checkInAsset(formData);
-                              setFoundTitle(null);
-                              setFoundLocation(null);
                               setMessage(result.message);
                             }}
                           >
@@ -414,37 +300,6 @@ export function DeskBoard(props: DeskBoardProps) {
               </table>
             </div>
           </section>
-          <FoundQueue rows={visibleFound} emptyLabel={foundEmpty} />
-          <form
-            className="grid gap-3 rounded-[18px] border border-line bg-surface p-[18px] md:grid-cols-2"
-            action={async (formData) => {
-              const result = await reportFound(formData);
-              setMessage(result.message);
-              setFoundTitle(result.foundTitle);
-              setFoundLocation(result.foundLocation);
-            }}
-          >
-            <h2 className="font-display text-[15px] font-semibold text-ink md:col-span-2">Found tag</h2>
-            <label className="flex flex-col gap-1 text-[11px] text-ink3">
-              Asset tag
-              <Input name="tag" required maxLength={64} autoCapitalize="off" />
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] text-ink3">
-              Note
-              <Input name="note" />
-            </label>
-            <div className="md:col-span-2">
-              <Button type="submit" variant="quiet">
-                Report found tag
-              </Button>
-            </div>
-            {foundTitle !== null ? (
-              <p className="text-sm text-ink md:col-span-2">
-                {foundTitle}
-                {foundLocation === null ? ". No location is recorded." : ` at ${foundLocation}.`}
-              </p>
-            ) : null}
-          </form>
         </main>
       </div>
     </div>
@@ -464,11 +319,7 @@ function BorrowerCard({ preview }: { readonly preview: BorrowerPreview }) {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-line bg-alt px-3 py-2 md:col-span-2">
       {preview.photoUrl !== null ? (
-        <img
-          src={preview.photoUrl}
-          alt={preview.name}
-          className="h-10 w-10 rounded-full object-cover"
-        />
+        <img src={preview.photoUrl} alt={preview.name} className="h-10 w-10 rounded-full object-cover" />
       ) : null}
       <div className="min-w-0">
         <p className="text-[12px] font-medium text-ink">{preview.name}</p>
@@ -479,10 +330,6 @@ function BorrowerCard({ preview }: { readonly preview: BorrowerPreview }) {
 }
 
 function focusCondition(tag: string): void {
-  const label = `Condition for ${tag}`.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-  const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
-  if (select === null) {
-    return;
-  }
-  select.focus();
+  const field = document.querySelector<HTMLSelectElement>(`select[aria-label="Condition for ${CSS.escape(tag)}"]`);
+  field?.focus();
 }
